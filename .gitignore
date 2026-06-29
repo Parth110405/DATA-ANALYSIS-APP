@@ -1,0 +1,37 @@
+# Node
+node_modules/
+
+# Python virtual environment
+freshair/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Environment
+.env
+
+# Distribution / Build artifacts
+dist/
+build/
+backend_dist/
+*.egg-info/
+*.spec
+
+# Database
+*.db
+
+# Logs
+debug.log
+*.log
+
+# Uploads (user data)
+uploads/
+
+# Screenshots
+*.png
+
+# Build scripts
+build_backend.py

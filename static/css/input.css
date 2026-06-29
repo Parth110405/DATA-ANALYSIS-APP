@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: var(--bg-color);
+  --color-surface: var(--surface-color);
+  --color-primary: #6366f1;
+  --color-primary-hover: #4f46e5;
+  --color-accent-teal: #2dd4bf;
+  --color-accent-purple: #a855f7;
+  --color-accent-coral: #f43f5e;
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-border: var(--border-color);
+}

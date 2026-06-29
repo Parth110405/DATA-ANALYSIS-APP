@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' http://127.0.0.1:5000">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Data Analyst</title>
+    <style>
+        /* Fallback for critical visibility state */
+        .hidden { display: none !important; }
+        #error-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; color: #ff5555; z-index: 9999; padding: 2rem; overflow: auto; font-family: monospace; white-space: pre-wrap; }
+    </style>
+    <script>
+        window.onerror = function(msg, url, lineNo, columnNo, error) {
+            const overlay = document.getElementById('error-overlay');
+            if(overlay) {
+                overlay.style.display = 'block';
+                overlay.innerText += `Error: ${msg}\nAt: ${url}:${lineNo}:${columnNo}\n\n`;
+            }
+            return false;
+        };
+        // Check network status
+        window.addEventListener('offline', () => alert('Network connection lost. The app requires internet for initial resource loading.'));
+    </script>
+    <link href="./static/css/output.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ag-grid-community/styles/ag-grid.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ag-grid-community/styles/ag-theme-quartz.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined" rel="stylesheet">
+    <style>
+        :root { --bg-color: #f8fafc; --surface-color: rgba(255, 255, 255, 0.7); --text-primary: #1e293b; --text-secondary: #64748b; --border-color: rgba(226, 232, 240, 0.8); }
+        html.dark { --bg-color: #0f172a; --surface-color: rgba(30, 41, 59, 0.7); --text-primary: #f8fafc; --text-secondary: #94a3b8; --border-color: rgba(51, 65, 85, 0.8); }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg-color); color: var(--text-primary); transition: background-color 0.3s, color 0.3s; background-image: radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.1) 0px, transparent 50%), radial-gradient(at 100% 100%, rgba(168, 85, 247, 0.1) 0px, transparent 50%); background-attachment: fixed; }
+        
+        .glass { background: var(--surface-color); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-right: 1px solid var(--border-color); }
+        .glass-header { background: var(--surface-color); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border-color); }
+        
+        .card { background: var(--surface-color); backdrop-filter: blur(8px); border: 1px solid var(--border-color); border-radius: 1rem; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); transition: all 0.3s; }
+        .card:hover { transform: translateY(-4px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); border-color: var(--primary); }
+        
+        .kpi-card { position: relative; overflow: hidden; border-radius: 1rem; padding: 1.5rem; color: white; transition: transform 0.3s; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); display: flex; flex-direction: column; justify-content: space-between; min-height: 180px; }
+        .kpi-card:hover { transform: scale(1.02); }
+        .kpi-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(135deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0) 100%); pointer-events: none; }
+        
+        .ag-theme-quartz { --ag-background-color: transparent; --ag-foreground-color: var(--text-primary); --ag-border-color: var(--border-color); --ag-header-background-color: rgba(0,0,0,0.05); --ag-row-hover-color: var(--border-color); }
+        
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+        .sidebar-link { display: flex; align-items: center; padding: 0.75rem 1rem; border-radius: 0.5rem; transition: all 0.2s; font-weight: 500; font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 0.5rem; cursor: pointer; }
+        .sidebar-link:hover { background-color: rgba(99, 102, 241, 0.1); color: var(--primary); }
+        .sidebar-link.active { background: linear-gradient(90deg, rgba(99, 102, 241, 0.2) 0%, rgba(99, 102, 241, 0) 100%); border-left: 3px solid var(--primary); color: var(--primary); }
+        
+        .skeleton { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; background: var(--border-color); border-radius: 0.5rem; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+        
+        /* Splash Screen Animation */
+        #splash-screen {
+            position: fixed; inset: 0; z-index: 100; background: var(--bg-color);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transition: opacity 0.8s ease-out;
+        }
+        .splash-text {
+            font-size: 4rem; font-weight: 800; background: linear-gradient(to right, #6366f1, #a855f7, #ec4899);
+            -webkit-background-clip: text; background-clip: text; color: transparent;
+            opacity: 0; animation: fadeScale 2s forwards;
+        }
+        @keyframes fadeScale {
+            0% { opacity: 0; transform: scale(0.8); }
+            50% { opacity: 1; transform: scale(1.1); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+    </style>
+</head>
+<body class="bg-background h-screen overflow-hidden">
+    <div id="splash-screen">
+        <div class="splash-text">Data Analyst</div>
+    </div>
+    <div id="error-overlay"></div>
+
+    <!-- Upload View -->
+    <div id="upload-view" class="flex flex-col items-center justify-center h-screen relative overflow-hidden" style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; color: #fff;">
+        <div class="z-10 text-center space-y-8 p-8 max-w-lg w-full bg-surface/50 backdrop-blur-xl border border-border rounded-2xl shadow-2xl" style="text-align: center;">
+            <div class="mb-6">
+                <div class="w-20 h-20 bg-primary/20 rounded-2xl flex items-center justify-center mx-auto mb-4" style="margin: 0 auto 1rem auto; width: 5rem; height: 5rem; display: flex; align-items: center; justify-content: center;">
+                    <span class="material-icons-outlined text-5xl text-primary" style="font-size: 3rem;">analytics</span>
+                </div>
+                <h1 class="text-3xl font-bold text-text-primary mb-2" style="font-size: 1.875rem; font-weight: 700; margin-bottom: 0.5rem; color: #fff;">Data Analyst</h1>
+                <p class="text-text-secondary" style="color: #94a3b8;">Upload your dataset to begin.</p>
+            </div>
+            
+            <label for="file-input" class="group cursor-pointer flex flex-col items-center gap-4 p-8 border-2 border-dashed border-border hover:border-primary rounded-xl transition-all hover:bg-surface/80" style="cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1rem; padding: 2rem; border: 2px dashed #334155; border-radius: 0.75rem;" onclick="console.log('UI: Upload Label Clicked')">
+                <span class="material-icons-outlined text-primary text-4xl group-hover:scale-110 transition-transform" style="font-size: 2.25rem;">upload_file</span>
+                <span id="upload-btn-text" class="text-lg font-semibold text-text-primary" style="font-size: 1.125rem; font-weight: 600; color: #fff;">Select Dataset</span>
+                <div id="upload-spinner" class="hidden animate-spin rounded-full h-5 w-5 border-b-2 border-primary"></div>
+            </label>
+            <input type="file" name="file" id="file-input" class="hidden" onchange="handleUpload(event)" onclick="this.value=null">
+
+            <!-- Recent Files Section -->
+            <div id="recent-files-container" class="w-full mt-6 pt-6 border-t border-border/50 hidden">
+                <h3 class="text-sm font-semibold text-text-secondary mb-3 uppercase tracking-wider">Recent Files</h3>
+                <div id="recent-list-home" class="space-y-2 max-h-40 overflow-y-auto custom-scrollbar pr-1"></div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Main App -->
+    <div id="dashboard-view" class="hidden h-screen w-full flex">
+        <!-- Sidebar -->
+        <aside class="w-72 glass flex flex-col flex-shrink-0 z-30">
+            <div class="px-8 py-8 flex items-center gap-3">
+                <div class="w-10 h-10 bg-gradient-to-br from-primary to-accent-purple rounded-xl flex items-center justify-center shadow-lg"><span class="material-icons-outlined text-white">analytics</span></div>
+                <h1 class="font-bold text-xl text-text-primary tracking-tight">Data Analyst</h1>
+            </div>
+            <nav class="flex-1 px-4 py-4 space-y-2">
+                <div class="text-xs font-bold text-text-secondary px-4 mb-3 uppercase tracking-wider opacity-70">Main Menu</div>
+                <a id="nav-dashboard" class="sidebar-link active"><span class="material-icons-outlined">dashboard</span>Dashboard</a>
+                <a id="nav-summary" class="sidebar-link"><span class="material-icons-outlined">description</span>Summary</a>
+                <a id="nav-history" class="sidebar-link"><span class="material-icons-outlined">history</span>History</a>
+                <a id="nav-gallery" class="sidebar-link"><span class="material-icons-outlined">collections</span>Chart Gallery</a>
+                <a id="nav-correlation" class="sidebar-link"><span class="material-icons-outlined">hub</span>Correlations</a>
+                <a id="nav-data" class="sidebar-link"><span class="material-icons-outlined">table_view</span>Raw Data</a>
+            </nav>
+            <div class="p-6 border-t border-border space-y-3 bg-surface/50">
+                <button id="settings-btn" class="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-surface text-text-secondary hover:text-text-primary transition-all text-sm font-medium border border-transparent hover:border-border">
+                    <span class="material-icons-outlined">settings</span> Settings
+                </button>
+                <button id="theme-toggle" class="w-full flex items-center justify-center gap-2 p-3 rounded-xl bg-background border border-border text-text-primary hover:bg-surface transition-all shadow-sm font-medium">
+                    <span class="material-icons-outlined">dark_mode</span> Switch Theme
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <div class="flex-1 flex flex-col min-w-0 bg-background relative">
+             <!-- Background Blobs -->
+             <div class="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none z-0">
+                <div class="absolute top-[10%] left-[20%] w-[500px] h-[500px] bg-primary/5 rounded-full blur-[120px]"></div>
+                <div class="absolute bottom-[10%] right-[10%] w-[400px] h-[400px] bg-accent-purple/5 rounded-full blur-[100px]"></div>
+            </div>
+
+            <header class="glass-header px-10 py-5 flex justify-between items-center sticky top-0 z-20">
+                <div>
+                    <h1 id="page-title" class="text-2xl font-bold text-text-primary">Overview</h1>
+                    <p class="text-sm text-text-secondary">Welcome back to your data workspace.</p>
+                </div>
+                <button id="data-prep-btn" class="flex items-center gap-2 px-5 py-2.5 bg-primary text-white rounded-xl text-sm font-bold hover:bg-primary-hover transition-all shadow-lg transform hover:-translate-y-0.5">
+                    <span class="material-icons-outlined text-sm">edit_note</span> Data Prep
+                </button>
+            </header>
+
+            <main class="flex-1 overflow-auto p-10 custom-scrollbar relative z-10">
+                
+                <!-- Dashboard Tab -->
+                <div id="tab-dashboard" class="space-y-10 animate-fade-in">
+                    <!-- KPI Grid -->
+                    <div id="kpi-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <!-- Skeletons -->
+                        <div class="h-40 skeleton"></div><div class="h-40 skeleton"></div><div class="h-40 skeleton"></div><div class="h-40 skeleton"></div>
+                    </div>
+                    
+                    <div>
+                        <div class="flex items-center justify-between mb-6">
+                            <h2 class="text-2xl font-bold text-text-primary">Suggested Insights</h2>
+                            <span class="text-xs font-medium text-text-secondary bg-surface px-3 py-1.5 rounded-lg border border-border flex items-center gap-1"><span class="material-icons-outlined text-sm">drag_indicator</span> Drag to Reorder</span>
+                        </div>
+                        <div id="catalog-grid" class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-8"></div>
+                    </div>
+                </div>
+
+                <!-- Summary Tab -->
+                <div id="tab-summary" class="hidden h-full flex flex-col">
+                    <div class="card p-8 h-full flex flex-col shadow-xl">
+                        <div class="flex items-center gap-3 mb-6">
+                            <div class="p-3 bg-accent-purple/10 rounded-xl"><span class="material-icons-outlined text-accent-purple text-2xl">auto_awesome</span></div>
+                            <div>
+                                <h2 class="text-2xl font-bold text-text-primary">Dataset Summary</h2>
+                                <p class="text-text-secondary">AI-generated insights about your data structure and content.</p>
+                            </div>
+                        </div>
+                        <div id="summary-content" class="prose dark:prose-invert max-w-none text-text-primary leading-relaxed">
+                            <div class="flex flex-col items-center justify-center h-64 space-y-4">
+                                <div class="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
+                                <p class="text-text-secondary animate-pulse">Analyzing dataset...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- History Tab -->
+                <div id="tab-history" class="hidden h-full flex flex-col">
+                    <div class="card p-8 h-full flex flex-col shadow-xl">
+                        <h2 class="text-xl font-bold text-text-primary mb-2">Upload History</h2>
+                        <p class="text-text-secondary mb-6">Manage and reload your previously analyzed datasets.</p>
+                        <div id="history-list-main" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 overflow-y-auto">
+                            <!-- Populated by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Gallery Tab -->
+                <div id="tab-gallery" class="hidden h-full space-y-6">
+                     <div class="flex items-center justify-between">
+                        <div>
+                             <h2 class="text-2xl font-bold text-text-primary">Chart Gallery</h2>
+                             <p class="text-text-secondary">Explore different visualizations of your data.</p>
+                        </div>
+                        <button id="custom-chart-btn" class="flex items-center gap-2 px-5 py-2.5 bg-accent-purple text-white rounded-xl text-sm font-bold hover:bg-accent-purple-hover transition-all shadow-lg transform hover:-translate-y-0.5">
+                            <span class="material-icons-outlined text-sm">add_chart</span> Create Custom Chart
+                        </button>
+                    </div>
+                    <div id="gallery-grid" class="grid grid-cols-1 md:grid-cols-2 gap-8"></div>
+                </div>
+
+                <!-- Correlation Tab -->
+                <div id="tab-correlation" class="hidden h-full flex flex-col">
+                    <div class="card p-8 h-full flex flex-col shadow-xl">
+                        <h2 class="text-xl font-bold text-text-primary mb-2">Correlation Matrix</h2>
+                        <p class="text-text-secondary mb-6">Heatmap visualization of variable relationships.</p>
+                        <div id="correlation-chart" class="w-full flex-grow"></div>
+                    </div>
+                </div>
+
+                <!-- Raw Data Tab -->
+                <div id="tab-data" class="hidden h-full flex flex-col">
+                    <div class="card h-full w-full flex flex-col p-6 shadow-xl border-0">
+                         <div class="flex justify-between items-center mb-4">
+                            <h2 class="text-xl font-bold text-text-primary">Raw Data</h2>
+                            <button id="export-btn" class="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary rounded-lg text-sm font-bold hover:bg-primary hover:text-white transition-all">
+                                <span class="material-icons-outlined text-sm">download</span> Export CSV
+                            </button>
+                        </div>
+                        <div id="full-data-table" class="w-full flex-grow ag-theme-quartz"></div>
+                    </div>
+                </div>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- AI Chat Modal -->
+    <button id="ai-chat-fab" class="hidden fixed bottom-8 right-8 bg-gradient-to-r from-primary to-accent-purple text-white p-5 rounded-full shadow-2xl hover:scale-110 transition-all z-30 group"><span class="material-icons-outlined text-3xl group-hover:rotate-12 transition-transform">smart_toy</span></button>
+    <div id="ai-chat-modal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm z-40 flex justify-center items-center">
+        <div class="card w-full max-w-2xl h-[80%] flex flex-col shadow-2xl z-50 relative bg-surface">
+            <div class="p-4 border-b border-border flex justify-between items-center bg-surface">
+                <h2 class="font-semibold text-text-primary flex items-center gap-2"><span class="material-icons-outlined text-primary">smart_toy</span>AI Analyst</h2>
+                <div class="flex items-center gap-2">
+                    <select id="model-select" class="p-2 rounded bg-background border border-border text-xs text-text-primary focus:border-primary outline-none">
+                        <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+                    </select>
+                    <button id="close-chat" class="p-2 hover:bg-bg-color rounded-full"><span class="material-icons-outlined text-text-primary">close</span></button>
+                </div>
+            </div>
+            <div id="chat-history" class="flex-grow p-6 space-y-4 overflow-y-auto bg-background"></div>
+            <div class="p-4 bg-surface border-t border-border flex gap-2 items-center">
+                <input id="chat-input" type="text" class="flex-grow p-3 rounded-xl bg-background border border-border text-text-primary outline-none focus:border-primary" placeholder="Ask about your data...">
+                <button id="mic-btn" class="p-3 rounded-full bg-surface border border-border hover:bg-background text-text-secondary hover:text-primary transition-colors"><span class="material-icons-outlined">mic</span></button>
+                <button id="send-chat" class="p-3 bg-primary text-white rounded-xl hover:bg-primary-hover"><span class="material-icons-outlined">send</span></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Data Prep Modal -->
+    <div id="prep-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex justify-center items-center">
+        <div class="card w-full max-w-3xl max-h-[85%] flex flex-col shadow-2xl">
+            <div class="p-6 border-b border-border flex justify-between items-center bg-surface">
+                <h2 class="text-xl font-bold text-text-primary">Data Preparation</h2>
+                <button id="close-prep" class="text-text-secondary hover:text-text-primary"><span class="material-icons-outlined text-2xl">close</span></button>
+            </div>
+            <div class="flex-grow overflow-y-auto p-6 bg-background">
+                <table class="w-full text-left border-collapse"><tbody id="prep-table-body"></tbody></table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex justify-center items-center">
+        <div class="card w-full max-w-md p-6 shadow-2xl">
+            <h2 class="text-xl font-bold text-text-primary mb-4">Settings</h2>
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-text-secondary mb-2">Gemini API Key</label>
+                <input type="password" id="api-key-input" class="w-full p-3 rounded-lg bg-background border border-border text-text-primary focus:border-primary outline-none" placeholder="Enter your Google Gemini API Key">
+                <p class="text-xs text-text-secondary mt-1">Key is saved locally on your device.</p>
+            </div>
+            <div class="flex justify-end gap-2">
+                <button id="close-settings" class="px-4 py-2 text-text-secondary hover:text-text-primary">Cancel</button>
+                <button id="save-settings" class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Chart Builder Modal -->
+    <div id="custom-chart-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex justify-center items-center">
+        <div class="card w-full max-w-lg p-6 shadow-2xl">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-bold text-text-primary">Build Custom Chart</h2>
+                <button id="close-custom-chart" class="text-text-secondary hover:text-text-primary"><span class="material-icons-outlined text-2xl">close</span></button>
+            </div>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-text-secondary mb-1">Chart Type</label>
+                    <div class="grid grid-cols-4 gap-2">
+                        <button class="chart-type-btn active p-2 rounded-lg border border-primary bg-primary/10 text-primary flex flex-col items-center gap-1 transition-all" data-type="bar">
+                            <span class="material-icons-outlined">bar_chart</span><span class="text-xs">Bar</span>
+                        </button>
+                        <button class="chart-type-btn p-2 rounded-lg border border-border text-text-secondary hover:border-primary hover:text-primary flex flex-col items-center gap-1 transition-all" data-type="line">
+                            <span class="material-icons-outlined">show_chart</span><span class="text-xs">Line</span>
+                        </button>
+                        <button class="chart-type-btn p-2 rounded-lg border border-border text-text-secondary hover:border-primary hover:text-primary flex flex-col items-center gap-1 transition-all" data-type="scatter">
+                            <span class="material-icons-outlined">scatter_plot</span><span class="text-xs">Scatter</span>
+                        </button>
+                        <button class="chart-type-btn p-2 rounded-lg border border-border text-text-secondary hover:border-primary hover:text-primary flex flex-col items-center gap-1 transition-all" data-type="pie">
+                            <span class="material-icons-outlined">pie_chart</span><span class="text-xs">Pie</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-text-secondary mb-1">X-Axis</label>
+                        <select id="custom-x-axis" class="w-full p-2 rounded bg-background border border-border text-text-primary outline-none focus:border-primary"></select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-text-secondary mb-1">Y-Axis</label>
+                        <select id="custom-y-axis" class="w-full p-2 rounded bg-background border border-border text-text-primary outline-none focus:border-primary"></select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-text-secondary mb-1">Aggregation</label>
+                    <select id="custom-agg" class="w-full p-2 rounded bg-background border border-border text-text-primary outline-none focus:border-primary">
+                        <option value="sum">Sum</option>
+                        <option value="mean">Average</option>
+                        <option value="count">Count</option>
+                        <option value="">None (Raw Data)</option>
+                    </select>
+                </div>
+                
+                <button id="generate-custom-chart" class="w-full py-3 bg-primary text-white rounded-xl font-bold hover:bg-primary-hover shadow-lg mt-4">
+                    Generate Chart
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Chart Modal -->
+    <div id="chart-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center">
+        <div class="w-11/12 h-[90%] bg-surface rounded-2xl shadow-2xl flex flex-row overflow-hidden border border-border">
+            <div class="flex-grow p-8 flex flex-col bg-surface">
+                <input type="text" id="modal-chart-title" class="text-2xl font-bold bg-transparent border-none p-0 focus:ring-0 mb-6 w-full text-text-primary">
+                <div id="modal-chart-container" class="w-full h-full flex-grow rounded-xl bg-background border border-border p-4"></div>
+            </div>
+            <button id="close-chart-modal" class="absolute top-6 right-6 text-white/70 hover:text-white p-2"><span class="material-icons-outlined text-2xl">close</span></button>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/ag-grid-community/dist/ag-grid-community.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
+    <script>
+        const API_URL = 'http://127.0.0.1:5000';
+        const els = id => document.getElementById(id);
+        const state = { columns: {}, data: [], filters: {} };
+        
+        console.log("Script loaded. Waiting for DOM...");
+
+        function hideSplash() {
+            console.log("Attempting to hide splash screen...");
+            const splash = els('splash-screen');
+            const uploadView = els('upload-view');
+            
+            if (!splash || !uploadView) {
+                console.error("Critical elements missing:", { splash, uploadView });
+                return;
+            }
+
+            splash.style.opacity = '0';
+            setTimeout(() => {
+                splash.style.display = 'none';
+                uploadView.classList.remove('hidden');
+                setTimeout(() => {
+                    uploadView.classList.remove('opacity-0');
+                    console.log("Splash hidden, upload view visible.");
+                }, 50);
+            }, 800);
+        }
+
+        // Fail-safe: Force hide splash after 5 seconds if it hasn't happened
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                const splash = els('splash-screen');
+                if (splash && splash.style.display !== 'none') {
+                    console.warn("Splash screen timed out. Forcing hide.");
+                    hideSplash();
+                }
+            }, 5000);
+        });
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            console.log("DOM Content Loaded.");
+            
+            // Theme
+            if (localStorage.getItem('theme') === 'light') toggleTheme(false);
+            
+            // API Key Load
+            if (localStorage.getItem('gemini_api_key')) els('api-key-input').value = localStorage.getItem('gemini_api_key');
+
+            // Handle Splash Screen (Normal Path)
+            setTimeout(hideSplash, 2500);
+
+            // Listeners
+            // els('file-input').addEventListener('change', handleUpload); // Now handled inline
+            els('theme-toggle').addEventListener('click', () => toggleTheme());
+            els('nav-dashboard').addEventListener('click', () => showTab('dashboard'));
+            els('nav-summary').addEventListener('click', () => { showTab('summary'); loadSummary(); });
+            els('nav-history').addEventListener('click', () => { showTab('history'); loadHistory(true); });
+            els('nav-gallery').addEventListener('click', () => { showTab('gallery'); loadGallery(); });
+            els('nav-correlation').addEventListener('click', () => { showTab('correlation'); loadCorrelation(); });
+            els('nav-data').addEventListener('click', () => showTab('data'));
+            els('ai-chat-fab').addEventListener('click', () => {
+                els('ai-chat-modal').classList.remove('hidden');
+                setTimeout(() => { const i = els('chat-input'); if(i) i.focus(); }, 100);
+            });
+            els('close-chat').addEventListener('click', () => els('ai-chat-modal').classList.add('hidden'));
+            els('mic-btn').addEventListener('click', startVoice);
+            els('send-chat').addEventListener('click', sendChat);
+            els('data-prep-btn').addEventListener('click', openPrepModal);
+            els('close-prep').addEventListener('click', () => els('prep-modal').classList.add('hidden'));
+            els('close-chart-modal').addEventListener('click', () => els('chart-modal').classList.add('hidden'));
+            
+            // Export & Custom Chart
+            els('export-btn').addEventListener('click', exportData);
+            els('custom-chart-btn').addEventListener('click', openCustomChartBuilder);
+            els('close-custom-chart').addEventListener('click', () => els('custom-chart-modal').classList.add('hidden'));
+            
+            document.querySelectorAll('.chart-type-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    document.querySelectorAll('.chart-type-btn').forEach(b => {
+                        b.classList.remove('active', 'border-primary', 'bg-primary/10', 'text-primary');
+                        b.classList.add('border-border', 'text-text-secondary');
+                    });
+                    const target = e.currentTarget;
+                    target.classList.add('active', 'border-primary', 'bg-primary/10', 'text-primary');
+                    target.classList.remove('border-border', 'text-text-secondary');
+                });
+            });
+
+            els('generate-custom-chart').addEventListener('click', generateCustomChart);
+            
+            // Settings
+            els('settings-btn').addEventListener('click', () => els('settings-modal').classList.remove('hidden'));
+            els('close-settings').addEventListener('click', () => els('settings-modal').classList.add('hidden'));
+            els('save-settings').addEventListener('click', () => {
+                localStorage.setItem('gemini_api_key', els('api-key-input').value);
+                els('settings-modal').classList.add('hidden');
+                alert('API Key Saved');
+            });
+            
+            // Load Initial Data
+            fetchModels();
+            loadHistory(false); // Load into the splash/upload screen list
+
+            Sortable.create(els('catalog-grid'), { animation: 150, ghostClass: 'sortable-ghost' });
+        });
+
+        // --- GLOBAL FUNCTION DEFINITIONS ---
+
+        function showTab(tabId) {
+            console.info(`[Navigation] Switching to tab: ${tabId}`);
+            const tabs = ['dashboard', 'summary', 'history', 'gallery', 'correlation', 'data'];
+            tabs.forEach(t => {
+                const el = els(`tab-${t}`);
+                const nav = els(`nav-${t}`);
+                if (el) el.classList.add('hidden');
+                if (nav) nav.classList.remove('active');
+            });
+            
+            const targetEl = els(`tab-${tabId}`);
+            const targetNav = els(`nav-${tabId}`);
+            if (targetEl) targetEl.classList.remove('hidden');
+            if (targetNav) targetNav.classList.add('active');
+            
+            const title = els('page-title');
+            if (title) title.textContent = tabId.charAt(0).toUpperCase() + tabId.slice(1);
+        }
+
+        function showToast(message, type = 'error') {
+            let toast = document.getElementById('toast-notification');
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'toast-notification';
+                toast.className = 'fixed bottom-5 left-1/2 transform -translate-x-1/2 px-6 py-3 rounded-xl shadow-2xl z-50 text-white font-medium transition-all duration-300 opacity-0 translate-y-10';
+                document.body.appendChild(toast);
+            }
+            toast.className = `fixed bottom-5 left-1/2 transform -translate-x-1/2 px-6 py-3 rounded-xl shadow-2xl z-50 text-white font-medium transition-all duration-300 ${type === 'error' ? 'bg-red-500' : 'bg-green-500'}`;
+            toast.textContent = message;
+            toast.classList.remove('opacity-0', 'translate-y-10');
+            setTimeout(() => { toast.classList.add('opacity-0', 'translate-y-10'); }, 3000);
+        }
+
+        async function fetchModels() {
+            try {
+                const res = await fetch(`${API_URL}/api/models`);
+                const models = await res.json();
+                const select = els('model-select');
+                if(!select) return; 
+                select.innerHTML = '';
+                [...models.online, ...models.local].forEach(m => {
+                    const opt = document.createElement('option');
+                    opt.value = m.value;
+                    opt.textContent = m.name;
+                    select.appendChild(opt);
+                });
+            } catch(e) { console.error('Failed to load models') }
+        }
+
+        async function loadHistory(isMainTab) {
+            try {
+                console.log("Fetching history...");
+                const res = await fetch(`${API_URL}/api/history`);
+                const files = await res.json();
+                if (!Array.isArray(files)) { console.warn("History response invalid", files); return; }
+                if (isMainTab) renderHistoryList(files, 'history-list-main');
+                else renderHistoryList(files, 'recent-list-home', true);
+            } catch(e) { console.error('Failed to load history', e); }
+        }
+
+        function renderHistoryList(files, containerId, isCompact = false) {
+            const container = els(containerId);
+            if (!container) return;
+            
+            // Show parent container if on home screen
+            if (isCompact && files.length > 0) {
+                const parent = els('recent-files-container');
+                if(parent) parent.classList.remove('hidden');
+            }
+
+            if (files.length === 0) { container.innerHTML = '<p class="text-text-secondary text-sm text-center mt-4">No recent files found.</p>'; return; }
+            container.innerHTML = files.map(file => {
+                const ext = file.split('.').pop().toLowerCase();
+                let icon = 'description';
+                let color = 'text-primary';
+                if (ext === 'csv') { icon = 'table_chart'; color = 'text-green-500'; }
+                if (ext === 'json') { icon = 'code'; color = 'text-orange-500'; }
+                if (ext === 'xlsx') { icon = 'grid_on'; color = 'text-blue-500'; }
+                if (isCompact) {
+                    return `<div onclick="loadFile('${file}')" class="flex items-center gap-3 p-3 rounded-lg hover:bg-surface/50 cursor-pointer transition-colors border border-transparent hover:border-border group"><div class="p-2 bg-background rounded-lg text-xs ${color}"><span class="material-icons-outlined text-lg">${icon}</span></div><div class="flex-1 min-w-0"><p class="text-sm font-medium text-text-primary truncate" style="text-align: left;">${file}</p></div><span class="material-icons-outlined text-text-secondary group-hover:text-primary text-sm opacity-0 group-hover:opacity-100 transition-opacity">arrow_forward</span></div>`;
+                } else {
+                    return `<div class="card p-4 hover:border-primary transition-all cursor-pointer group" onclick="loadFile('${file}')"><div class="flex items-start justify-between mb-2"><div class="p-3 bg-background rounded-xl ${color}"><span class="material-icons-outlined text-2xl">${icon}</span></div><button class="p-2 hover:bg-background rounded-full text-text-secondary hover:text-primary"><span class="material-icons-outlined">play_arrow</span></button></div><h3 class="font-bold text-text-primary truncate mb-1" title="${file}">${file}</h3><p class="text-xs text-text-secondary">Ready to analyze</p></div>`;
+                }
+            }).join('');
+        }
+
+        async function loadFile(filename) {
+            const spinner = els('upload-spinner'); const btnText = els('upload-btn-text');
+            if (spinner) spinner.classList.remove('hidden'); if (btnText) btnText.textContent = 'Loading...';
+            try {
+                const res = await fetch(`${API_URL}/api/load_history`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ filename }) });
+                if (res.ok) { els('upload-view').classList.add('hidden'); els('dashboard-view').classList.remove('hidden'); els('ai-chat-fab').classList.remove('hidden'); loadDashboard(); showTab('dashboard'); } 
+                else { showToast('Error loading file', 'error'); }
+            } catch (err) { showToast('Error loading file: ' + err, 'error'); } 
+            finally { if (spinner) spinner.classList.add('hidden'); if (btnText) btnText.textContent = 'Select Dataset'; }
+        }
+
+        function toggleTheme(forceDark = null) {
+            const isDark = forceDark === null ? !document.documentElement.classList.contains('dark') : !forceDark;
+            document.documentElement.classList.toggle('dark', isDark);
+            localStorage.setItem('theme', isDark ? 'dark' : 'light');
+            els('theme-toggle').innerHTML = isDark ? '<span class="material-icons-outlined">light_mode</span> Light Mode' : '<span class="material-icons-outlined">dark_mode</span> Dark Mode';
+        }
+
+        async function handleUpload(e) {
+            console.log('EVENT: File input change detected');
+            console.info('[Upload] File selection started.');
+            if (!e.target.files.length) {
+                console.warn('[Upload] No file selected.');
+                return;
+            }
+            els('upload-spinner').classList.remove('hidden'); els('upload-btn-text').textContent = 'Analyzing...';
+            const fd = new FormData(); fd.append('file', e.target.files[0]);
+            try {
+                console.info(`[Upload] Sending file: ${e.target.files[0].name} to ${API_URL}/upload`);
+                const res = await fetch(`${API_URL}/upload`, { method: 'POST', body: fd });
+                console.log('[Upload] Response status:', res.status);
+                
+                if (res.ok) { 
+                    console.info('[Upload] File uploaded successfully. Switching views...');
+                    els('upload-view').classList.add('hidden'); 
+                    els('dashboard-view').classList.remove('hidden'); 
+                    els('ai-chat-fab').classList.remove('hidden'); 
+                    showTab('dashboard'); 
+                    
+                    console.info('[Upload] Loading dashboard data...');
+                    loadDashboard().catch(e => console.error('[Upload] Error loading dashboard components:', e)); 
+                    loadHistory(false); 
+                } 
+                else { 
+                    const errText = await res.text();
+                    console.error('[Upload] Server responded with error:', errText);
+                    throw new Error(`Server Error: ${res.status} ${res.statusText}`); 
+                }
+            } catch (err) { 
+                console.error('[Upload] Failed:', err);
+                showToast('Upload failed. Check console for details.', 'error'); 
+                els('upload-spinner').classList.add('hidden'); 
+                els('upload-btn-text').textContent = 'Select Dataset';
+            }
+        }
+
+        async function loadDashboard() { await Promise.all([fetchProfile(), fetchCharts(), fetchData()]); renderActiveFilters(); }
+
+        async function reloadDashboard() {
+            renderActiveFilters();
+            await Promise.all([fetchCharts(), loadGallery(), fetchData()]);
+        }
+
+        function renderActiveFilters() {
+            let container = els('active-filters');
+            if (!container) {
+                // Inject container if missing
+                const main = document.querySelector('main');
+                if(main) {
+                    container = document.createElement('div');
+                    container.id = 'active-filters';
+                    container.className = 'hidden flex flex-wrap gap-2 mb-4';
+                    main.insertBefore(container, main.firstChild);
+                }
+            }
+            
+            if (Object.keys(state.filters).length === 0) {
+                container.classList.add('hidden');
+                container.innerHTML = '';
+                return;
+            }
+            container.classList.remove('hidden');
+            container.innerHTML = Object.entries(state.filters).map(([col, val]) => `
+                <div class="flex items-center gap-2 bg-primary/10 text-primary px-3 py-1 rounded-full text-xs font-bold border border-primary/20">
+                    <span>${col}: ${val}</span>
+                    <button onclick="removeFilter('${col}')" class="hover:text-red-500"><span class="material-icons-outlined text-sm">close</span></button>
+                </div>
+            `).join('') + `<button onclick="clearAllFilters()" class="text-xs text-text-secondary hover:text-text-primary underline ml-2">Clear All</button>`;
+        }
+
+        function removeFilter(col) {
+            delete state.filters[col];
+            reloadDashboard();
+        }
+
+        function clearAllFilters() {
+            state.filters = {};
+            reloadDashboard();
+        }
+
+        async function loadSummary() {
+            const content = els('summary-content'); if (content.dataset.loaded === 'true') return;
+            const apiKey = localStorage.getItem('gemini_api_key');
+            try {
+                const res = await fetch(`${API_URL}/api/summary`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ api_key: apiKey }) });
+                const data = await res.json();
+                if (data.summary) { content.innerHTML = data.summary; content.dataset.loaded = 'true'; } else { content.innerHTML = '<p class="text-red-500">Failed to generate summary.</p>'; }
+            } catch (e) { content.innerHTML = '<p class="text-red-500">Error connecting to server.</p>'; }
+        }
+
+        async function fetchProfile() {
+            const res = await fetch(`${API_URL}/api/data_profile`);
+            const data = await res.json();
+            const gradients = ['bg-gradient-to-br from-blue-500 to-indigo-600', 'bg-gradient-to-br from-emerald-400 to-teal-600', 'bg-gradient-to-br from-orange-400 to-pink-600', 'bg-gradient-to-br from-purple-500 to-violet-700'];
+            
+            els('kpi-grid').innerHTML = data.kpi_cards.map((c, i) => {
+                const grad = gradients[i % gradients.length];
+                const trend = Math.floor(Math.random() * 20) + 1;
+                const isUp = Math.random() > 0.3;
+                const sparklineId = `sparkline-${i}`;
+                
+                setTimeout(() => renderSparkline(sparklineId, c.value), 0);
+
+                return `
+                <div class="kpi-card ${grad}">
+                    <div class="flex justify-between items-start mb-2">
+                        <div class="p-2 bg-white/20 rounded-xl backdrop-blur-sm"><span class="material-icons-outlined text-white">${c.icon}</span></div>
+                        <div class="flex items-center gap-1 text-xs font-medium bg-white/20 px-2 py-1 rounded-lg backdrop-blur-sm">
+                            <span class="material-icons-outlined text-sm">${isUp ? 'trending_up' : 'trending_down'}</span> ${trend}%
+                        </div>
+                    </div>
+                    <div>
+                        <p class="text-white/80 text-sm font-semibold uppercase tracking-wider mb-1">${c.title}</p>
+                        <h3 class="text-4xl font-bold text-white tracking-tight">${typeof c.value === 'number' ? c.value.toLocaleString() : c.value}</h3>
+                    </div>
+                    <div id="${sparklineId}" class="h-16 w-full mt-2 opacity-80"></div>
+                </div>`;
+            }).join('');
+        }
+
+        function renderSparkline(id, seedValue) {
+            const container = document.getElementById(id);
+            if(!container) return;
+            const chart = echarts.init(container, null, { renderer: 'svg' });
+            
+            const data = [];
+            let val = typeof seedValue === 'number' ? seedValue : 100;
+            for(let i=0; i<15; i++) {
+                val = val + (Math.random() - 0.5) * 20;
+                if(val < 0) val = 0;
+                data.push(val);
+            }
+
+            chart.setOption({
+                grid: { top: 0, bottom: 0, left: 0, right: 0 },
+                xAxis: { show: false, type: 'category' },
+                yAxis: { show: false, type: 'value' },
+                series: [{ type: 'line', data: data, smooth: true, showSymbol: false,
+                    lineStyle: { width: 2, color: '#fff' },
+                    areaStyle: { opacity: 0.2, color: '#fff' }
+                }]
+            });
+        }
+
+        async function fetchCharts() {
+            els('catalog-grid').innerHTML = '';
+            const res = await fetch(`${API_URL}/api/suggested_charts`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ filters: state.filters })
+            });
+            const charts = await res.json();
+            charts.forEach((c, i) => {
+                const id = `chart-${i}`;
+                const div = document.createElement('div');
+                div.className = 'card p-4 cursor-pointer hover:border-primary transition-colors';
+                div.innerHTML = `<div class="flex justify-between mb-2"><h3 class="font-semibold text-text-primary">${c.title}</h3><span class="material-icons-outlined text-text-secondary">drag_indicator</span></div><div id="${id}" class="h-64"></div>`;
+                div.onclick = (e) => { if(!e.target.closest('.material-icons-outlined')) openChartModal(c); };
+                els('catalog-grid').appendChild(div);
+                setTimeout(() => renderEChart(id, c), 0);
+            });
+        }
+
+        async function fetchData() {
+            const res = await fetch(`${API_URL}/api/data`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ filters: state.filters })
+            });
+            state.data = await res.json();
+            
+            const container = els('full-data-table');
+            container.innerHTML = ''; 
+            
+            if (state.data.length) {
+                const colDefs = Object.keys(state.data[0]).map(k => ({ field: k, filter: true }));
+                if (window.gridApi) window.gridApi.destroy();
+                window.gridApi = agGrid.createGrid(container, { rowData: state.data, columnDefs: colDefs, defaultColDef: { flex: 1, minWidth: 100, sortable: true, resizable: true }, theme: "legacy" });
+            }
+            const colRes = await fetch(`${API_URL}/api/columns`);
+            state.columns = await colRes.json();
+        }
+
+        async function loadCorrelation() {
+            const chartDom = els('correlation-chart');
+            const myChart = echarts.init(chartDom, document.documentElement.classList.contains('dark') ? 'dark' : undefined);
+            myChart.showLoading();
+            const res = await fetch(`${API_URL}/api/correlation`);
+            const data = await res.json();
+            myChart.hideLoading();
+            if (data.error) { chartDom.innerHTML = `<p class="text-center text-text-secondary mt-10">${data.error}</p>`; return; }
+            myChart.setOption({
+                tooltip: { position: 'top' }, grid: { height: '80%', top: '10%' },
+                xAxis: { type: 'category', data: data.columns, splitArea: { show: true } },
+                yAxis: { type: 'category', data: data.columns, splitArea: { show: true } },
+                visualMap: { min: -1, max: 1, calculable: true, orient: 'horizontal', left: 'center', bottom: '0%', inRange: { color: ['#ef4444', '#fff', '#6366f1'] } },
+                series: [{ type: 'heatmap', data: data.data, label: { show: true } }]
+            });
+        }
+
+        async function openPrepModal() {
+            els('prep-modal').classList.remove('hidden');
+            const tbody = els('prep-table-body');
+            tbody.innerHTML = '';
+            state.columns.all.forEach(col => {
+                const tr = document.createElement('tr');
+                tr.className = 'border-b border-border hover:bg-surface/50';
+                tr.innerHTML = `
+                    <td class="p-3 text-text-primary text-sm font-medium">${col}</td>
+                    <td class="p-3 flex gap-2">
+                        <input type="text" value="${col}" class="bg-background border border-border rounded px-2 py-1 text-sm text-text-primary flex-grow focus:border-primary outline-none" id="rename-${col}">
+                        <button onclick="updateColumn('${col}', 'rename_col')" class="text-primary hover:text-primary-hover"><span class="material-icons-outlined text-lg">save</span></button>
+                    </td>
+                    <td class="p-3">
+                        <div class="flex items-center gap-2">
+                            <select id="action-${col}" class="bg-background border border-border rounded px-2 py-1 text-xs text-text-primary focus:border-primary outline-none">
+                                <option value="impute:mean">Fill Missing (Mean)</option>
+                                <option value="impute:median">Fill Missing (Median)</option>
+                                <option value="impute:mode">Fill Missing (Mode)</option>
+                                <option value="impute:zero">Fill Missing (0)</option>
+                                <option value="impute:drop_rows">Remove Empty Rows</option>
+                                <option value="outliers:zscore">Remove Outliers (Z-Score)</option>
+                                <option value="drop_col" class="text-red-500 font-bold">Drop Column</option>
+                            </select>
+                            <button onclick="executeAction('${col}')" class="p-1 bg-surface border border-border rounded hover:bg-primary hover:text-white transition-colors"><span class="material-icons-outlined text-lg">play_arrow</span></button>
+                        </div>
+                    </td>`;
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function updateColumn(col, action) {
+            // Specific handler for simple rename
+            if (action === 'rename_col') {
+                const newName = document.getElementById(`rename-${col}`).value;
+                if (!newName || newName === col) return;
+                await sendUpdate({ action: 'rename_col', column: col, new_name: newName });
+            }
+        }
+
+        async function executeAction(col) {
+            const select = document.getElementById(`action-${col}`);
+            const val = select.value;
+            const [type, method] = val.split(':');
+            
+            let payload = { column: col };
+            
+            if (type === 'drop_col') {
+                if(!confirm(`Are you sure you want to drop column '${col}'?`)) return;
+                payload.action = 'drop_col';
+            } else if (type === 'impute') {
+                payload.action = 'impute';
+                payload.strategy = method;
+            } else if (type === 'outliers') {
+                payload.action = 'outliers';
+                payload.method = method;
+                payload.threshold = 3; 
+            }
+            
+            await sendUpdate(payload);
+        }
+
+        async function sendUpdate(payload) {
+            const btn = document.querySelector(`button[onclick="executeAction('${payload.column}')"]`);
+            if(btn) btn.innerHTML = '<span class="animate-spin material-icons-outlined text-lg">sync</span>';
+            
+            try {
+                const res = await fetch(`${API_URL}/api/update_data`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
+                if (res.ok) { 
+                    await loadDashboard(); 
+                    openPrepModal(); 
+                    showToast('Action completed successfully', 'success');
+                } else {
+                    showToast('Action failed', 'error');
+                }
+            } catch (e) {
+                console.error(e);
+                showToast('Server error', 'error');
+            }
+        }
+
+        let mediaRecorder;
+        let audioChunks = [];
+
+        async function startVoice() {
+            const btn = els('mic-btn');
+            const input = els('chat-input');
+            const apiKey = localStorage.getItem('gemini_api_key');
+
+            if (!apiKey) {
+                alert('Please save your Gemini API Key in Settings to use voice features.');
+                return;
+            }
+
+            // Stop recording if already active
+            if (btn.dataset.listening === 'true') {
+                if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                    mediaRecorder.stop();
+                }
+                return;
+            }
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                alert('Microphone access is not supported or blocked.');
+                return;
+            }
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                mediaRecorder = new MediaRecorder(stream);
+                audioChunks = [];
+
+                mediaRecorder.ondataavailable = event => {
+                    audioChunks.push(event.data);
+                };
+
+                mediaRecorder.onstart = () => {
+                    btn.dataset.listening = 'true';
+                    btn.classList.add('text-red-500', 'animate-pulse', 'border-red-500');
+                    input.placeholder = "Listening... Click mic to stop.";
+                };
+
+                mediaRecorder.onstop = async () => {
+                    btn.dataset.listening = 'false';
+                    btn.classList.remove('text-red-500', 'animate-pulse', 'border-red-500');
+                    input.placeholder = "Processing audio...";
+                    
+                    const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                    const reader = new FileReader();
+                    
+                    reader.readAsDataURL(audioBlob);
+                    reader.onloadend = async () => {
+                        const base64Audio = reader.result;
+                        
+                        try {
+                            const res = await fetch(`${API_URL}/api/transcribe`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ audio: base64Audio, api_key: apiKey })
+                            });
+                            
+                            const data = await res.json();
+                            if (data.transcription) {
+                                input.value = data.transcription;
+                                input.focus();
+                            } else {
+                                input.placeholder = "Could not transcribe audio.";
+                                console.error('Transcription error:', data.error);
+                            }
+                        } catch (e) {
+                            console.error('Transcription fetch error:', e);
+                            input.placeholder = "Error connecting to server.";
+                        }
+                    };
+                    
+                    // Stop all tracks to release mic
+                    stream.getTracks().forEach(track => track.stop());
+                };
+
+                mediaRecorder.start();
+
+            } catch (err) {
+                console.error('Microphone access denied:', err);
+                alert('Microphone access denied. Please check your system settings.');
+            }
+        }
+
+        async function sendChat() {
+            const input = els('chat-input');
+            const txt = input.value.trim();
+            if(!txt) return;
+            const apiKey = localStorage.getItem('gemini_api_key');
+            
+            console.log(`[Chat] Sending query: ${txt}`);
+            const hist = els('chat-history');
+            hist.innerHTML += `<div class="flex justify-end"><div class="bg-primary text-white p-3 rounded-xl max-w-[80%] text-sm">${txt}</div></div>`;
+            input.value = ''; hist.scrollTop = hist.scrollHeight;
+            
+            const loading = document.createElement('div'); loading.innerHTML = '<span class="animate-pulse text-text-secondary text-sm ml-2">Thinking...</span>';
+            hist.appendChild(loading);
+            
+            try {
+                const res = await fetch(`${API_URL}/api/query`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({query: txt, api_key: apiKey}) });
+                const data = await res.json();
+                console.log('[Chat] Response:', data);
+                loading.remove();
+                hist.innerHTML += `<div class="flex justify-start"><div class="bg-surface border border-border text-text-primary p-3 rounded-xl max-w-[90%] text-sm">${data.answer.replace(/\n/g, '<br>')}</div></div>`;
+                if(data.chart_spec) {
+                   const btnId = `btn-${Date.now()}`;
+                   hist.innerHTML += `<button id="${btnId}" class="ml-2 mt-2 text-xs bg-primary/10 text-primary px-3 py-1 rounded-full hover:bg-primary/20">View Chart</button>`;
+                   setTimeout(() => document.getElementById(btnId).onclick = () => openChartModal(data.chart_spec), 0);
+                }
+            } catch(e) { 
+                console.error('[Chat] Error:', e);
+                loading.textContent = 'Error: ' + e.message; 
+            }
+        }
+
+                async function loadGallery() {
+
+                    console.log('[Gallery] Loading gallery...');
+
+                    const grid = els('gallery-grid');
+
+                    if(grid.children.length > 0) {
+
+                        console.log('[Gallery] Grid already populated or loading.');
+
+                        return; 
+
+                    }
+
+                    
+
+                    grid.innerHTML = '<div class="col-span-full text-center text-text-secondary flex flex-col items-center justify-center h-64"><div class="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mb-4"></div>Generating Visualization Gallery...</div>';
+
+                    
+
+                    console.log('[Gallery] State columns:', state.columns);
+
+                    const num = state.columns.numerical || []; 
+
+                    const cat = state.columns.categorical || []; 
+
+                    const date = state.columns.date || [];
+
+                    
+
+                    if (num.length === 0) { 
+
+                        console.warn('[Gallery] Not enough numerical data.');
+
+                        grid.innerHTML = '<div class="col-span-full text-center text-text-secondary p-10">Not enough numerical data to generate charts.</div>'; 
+
+                        return; 
+
+                    }
+
+                    
+
+                    const chartsSpecs = [];
+
+                    // ... chart generation logic ...
+
+                    cat.slice(0, 3).forEach((c) => { chartsSpecs.push({ title: `Top ${c} by ${num[0]}`, chart_type: "bar", x_axis_col: c, y_axis_col: num[0], aggregation: "sum", limit: 10 }); });
+
+                    if (cat.length > 0) { const targetNum = num.length > 1 ? num[1] : num[0]; chartsSpecs.push({ title: `${cat[0]} Distribution (${targetNum})`, chart_type: "pie", x_axis_col: cat[0], y_axis_col: targetNum, aggregation: "sum", limit: 8 }); }
+
+                    if (date.length > 0) { chartsSpecs.push({ title: `Trend of ${num[0]} over Time`, chart_type: "line", x_axis_col: date[0], y_axis_col: num[0], aggregation: "sum", limit: 50 }); } else if (cat.length > 1) { chartsSpecs.push({ title: `Avg ${num[0]} by ${cat[1]}`, chart_type: "line", x_axis_col: cat[1], y_axis_col: num[0], aggregation: "mean", limit: 20 }); }
+
+                    if (num.length >= 2) { chartsSpecs.push({ title: `${num[0]} vs ${num[1]}`, chart_type: "scatter", x_axis_col: num[0], y_axis_col: num[1], limit: 500 }); }
+
+                    if (date.length > 0 && num.length > 1) { chartsSpecs.push({ title: `Cumulative ${num[1]}`, chart_type: "line", area: true, x_axis_col: date[0], y_axis_col: num[1], aggregation: "sum", limit: 50 }); }
+
+                    
+
+                    console.log(`[Gallery] Generated ${chartsSpecs.length} specs. Fetching data...`);
+
+                    grid.innerHTML = '';
+
+                    if (chartsSpecs.length === 0) { grid.innerHTML = '<div class="col-span-full text-center text-text-secondary p-10">Could not determine suitable charts for this dataset.</div>'; return; }
+
+        
+
+                    for (let i = 0; i < chartsSpecs.length; i++) {
+
+                        const spec = chartsSpecs[i];
+
+                        const id = `gallery-chart-${i}`;
+
+                        const div = document.createElement('div'); div.className = 'card p-6 h-96 flex flex-col shadow-lg border border-border/50 hover:border-primary/50 transition-all';
+
+                        div.innerHTML = `<div class="flex justify-between items-center mb-4"><h3 class="font-bold text-text-primary text-lg truncate pr-4" title="${spec.title}">${spec.title}</h3></div><div id="${id}" class="h-full w-full flex items-center justify-center"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>`;
+
+                        grid.appendChild(div);
+
+                        
+
+                                                // Fetch data for this specific chart
+
+                        
+
+                                                fetch(`${API_URL}/api/customize_chart`, {
+
+                        
+
+                                                    method: 'POST',
+
+                        
+
+                                                    headers: {'Content-Type': 'application/json'},
+
+                        
+
+                                                    body: JSON.stringify({ config: spec, filters: state.filters })
+
+                        
+
+                                                })
+
+                        .then(res => res.json())
+
+                        .then(chartData => {
+
+                            if(chartData.error) {
+
+                                 document.getElementById(id).innerHTML = `<p class="text-red-500 text-xs">${chartData.error}</p>`;
+
+                                 return;
+
+                            }
+
+                            div.querySelector('.flex').innerHTML = `<h3 class="font-bold text-text-primary text-lg truncate pr-4" title="${spec.title}">${spec.title}</h3><button class="text-text-secondary hover:text-primary transition-colors" onclick="openChartModal(${JSON.stringify(chartData).replace(/"/g, "&quot;")})"><span class="material-icons-outlined text-2xl">fullscreen</span></button>`;
+
+                            renderEChart(id, chartData);
+
+                        })
+
+                        .catch(err => {
+
+                            console.error("Error loading gallery chart:", err);
+
+                            document.getElementById(id).innerHTML = `<p class="text-red-500 text-xs">Failed to load</p>`;
+
+                        });
+
+                    }
+
+                }
+
+        function renderEChart(id, config) {
+            const container = document.getElementById(id);
+            if (!container) return;
+            const chart = echarts.init(container, document.documentElement.classList.contains('dark') ? 'dark' : undefined);
+            
+            const isPie = config.chart_type === 'pie';
+            const isScatter = config.chart_type === 'scatter';
+            
+            const option = {
+                backgroundColor: 'transparent',
+                tooltip: { trigger: isPie ? 'item' : 'axis' },
+                grid: { top: 30, bottom: 30, left: 50, right: 20, containLabel: true },
+                xAxis: isPie ? { show: false } : { 
+                    type: isScatter ? 'value' : 'category', 
+                    data: config.x_axis,
+                    show: true 
+                },
+                yAxis: isPie ? { show: false } : { 
+                    type: 'value', 
+                    show: true 
+                },
+                series: [{ 
+                    type: config.chart_type, 
+                    data: config.series_data || config.y_axis, // Handle both potential keys
+                    radius: isPie ? '50%' : undefined,
+                    smooth: true 
+                }]
+            };
+
+            chart.setOption(option);
+            
+            // Interaction: Filter on click
+            chart.on('click', params => {
+                if (config.x_axis_col && params.name) {
+                    if (state.filters[config.x_axis_col] === params.name) return;
+                    
+                    state.filters[config.x_axis_col] = params.name;
+                    showToast(`Filtered by ${config.x_axis_col}: ${params.name}`, 'success');
+                    reloadDashboard();
+                }
+            });
+        }
+        
+        function openChartModal(config) {
+            els('chart-modal').classList.remove('hidden');
+            const titleInput = els('modal-chart-title');
+            if (titleInput) titleInput.value = config.title;
+            
+            // Reuse renderEChart logic but on the modal container
+            // We need a slight delay or to clear previous instances?
+            const container = els('modal-chart-container');
+            if (echarts.getInstanceByDom(container)) {
+                echarts.getInstanceByDom(container).dispose();
+            }
+            
+            // Re-use renderEChart but pointing to the modal ID
+            // renderEChart('modal-chart-container', config);
+            // OR manually set it here to ensure it fits the modal layout
+            
+            const chart = echarts.init(container, document.documentElement.classList.contains('dark') ? 'dark' : undefined);
+             const isPie = config.chart_type === 'pie';
+            const isScatter = config.chart_type === 'scatter';
+            
+            chart.setOption({
+                backgroundColor: 'transparent', 
+                tooltip: { trigger: isPie ? 'item' : 'axis' },
+                grid: { top: 50, bottom: 50, left: 50, right: 50, containLabel: true },
+                xAxis: isPie ? { show: false } : { 
+                    type: isScatter ? 'value' : 'category', 
+                    data: config.x_axis,
+                    show: true
+                }, 
+                yAxis: isPie ? { show: false } : { type: 'value', show: true },
+                series: [{ 
+                    type: config.chart_type || 'bar', 
+                    data: config.series_data || config.y_axis,
+                    radius: isPie ? '60%' : undefined,
+                    smooth: true
+                }]
+            });
+            setTimeout(() => chart.resize(), 100);
+            window.addEventListener('resize', () => chart.resize());
+        }
+
+        async function exportData() {
+            try {
+                window.location.href = `${API_URL}/api/export?format=csv`;
+            } catch (e) {
+                showToast('Download failed', 'error');
+            }
+        }
+
+        function openCustomChartBuilder() {
+            els('custom-chart-modal').classList.remove('hidden');
+            
+            const xSelect = els('custom-x-axis');
+            const ySelect = els('custom-y-axis');
+            xSelect.innerHTML = '';
+            ySelect.innerHTML = '';
+            
+            const allCols = state.columns.all || [];
+            const numCols = state.columns.numerical || [];
+            
+            allCols.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c; opt.textContent = c;
+                xSelect.appendChild(opt);
+            });
+            
+            // Default Y to numerical, but allow all
+            numCols.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c; opt.textContent = c;
+                ySelect.appendChild(opt);
+            });
+            allCols.forEach(c => {
+                 if(!numCols.includes(c)) {
+                    const opt = document.createElement('option');
+                    opt.value = c; opt.textContent = c;
+                    ySelect.appendChild(opt);
+                 }
+            });
+        }
+
+        async function generateCustomChart() {
+            const typeBtn = document.querySelector('.chart-type-btn.active');
+            const type = typeBtn ? typeBtn.dataset.type : 'bar';
+            const x = els('custom-x-axis').value;
+            const y = els('custom-y-axis').value;
+            const agg = els('custom-agg').value;
+            
+            if(!x || !y) { showToast('Please select axes', 'error'); return; }
+
+            const config = {
+                chart_type: type,
+                x_axis_col: x,
+                y_axis_col: y,
+                aggregation: agg,
+                title: `${type.toUpperCase()}: ${y} by ${x}`,
+                limit: 100
+            };
+            
+            const btn = els('generate-custom-chart');
+            const originalText = btn.textContent;
+            btn.textContent = 'Generating...';
+            
+            try {
+                const res = await fetch(`${API_URL}/api/customize_chart`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ config: config, filters: state.filters })
+                });
+                const data = await res.json();
+                
+                if (data.error) throw new Error(data.error);
+                
+                els('custom-chart-modal').classList.add('hidden');
+                openChartModal(data);
+                
+            } catch (e) {
+                showToast(e.message, 'error');
+            } finally {
+                btn.textContent = originalText;
+            }
+        }
+    </script>
+</body>
+</html>
